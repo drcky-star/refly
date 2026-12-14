@@ -356,11 +356,25 @@ def api_reading(rid):
 
 
 # ------------------------------------------------------------- PDF ekleri
+def _pdf_text(data: bytes, max_pages: int = 60) -> str:
+    """PDF bytes → metin (tam-metin araması için). Hata → ''."""
+    try:
+        from pypdf import PdfReader
+        reader = PdfReader(io.BytesIO(data))
+        return "\n".join((p.extract_text() or "") for p in reader.pages[:max_pages]).strip()
+    except Exception:
+        return ""
+
+
 def _save_pdf(rid: int, data: bytes) -> str:
     Config.ATTACH_DIR.mkdir(parents=True, exist_ok=True)
     fname = f"ref{rid}_{uuid.uuid4().hex[:8]}.pdf"
     (Config.ATTACH_DIR / fname).write_bytes(data)
     db.set_attachment(rid, fname)
+    # tam-metin araması için metni çıkar + sakla (başarısızlık ekleme işlemini bozmaz)
+    txt = _pdf_text(data)
+    if txt:
+        db.set_fulltext(rid, txt)
     return fname
 
 
@@ -1089,6 +1103,33 @@ def api_semantic_search():
                             "doi": r.get("doi", ""), "pmid": r.get("pmid", ""),
                             "score": item.get("score"), "reason": item.get("reason", "")})
     return jsonify({"results": results, "scanned": len(allrefs)})
+
+
+@bp.post("/api/library/fulltext-search")
+def api_fulltext_search():
+    """Eklenen PDF'lerin tam metninde arama. Giriş şart."""
+    q = ((request.json or {}).get("query") or "").strip()
+    if len(q) < 2:
+        return jsonify({"error": "Sorgu çok kısa"}), 400
+    res = db.search_fulltext(q)
+    return jsonify({"results": res, "count": len(res), "unindexed": len(db.refs_needing_fulltext(limit=200))})
+
+
+@bp.post("/api/library/reindex-pdfs")
+def api_reindex_pdfs():
+    """Henüz indekslenmemiş ekli PDF'lerin metnini çıkarır (geri-doldurma, parça parça)."""
+    from .auth import _rate_limited, _client_ip
+    if _rate_limited(f"reindex:{_client_ip()}", 6, 3600):
+        return jsonify({"error": "Çok fazla istek — biraz bekleyin."}), 429
+    done = 0
+    for p in db.refs_needing_fulltext(limit=50):
+        path = Config.ATTACH_DIR / p["attachment"]
+        if path.exists():
+            txt = _pdf_text(path.read_bytes())
+            if txt:
+                db.set_fulltext(p["id"], txt)
+                done += 1
+    return jsonify({"indexed": done, "remaining": len(db.refs_needing_fulltext(limit=1))})
 
 
 @bp.post("/api/journal-suggest")

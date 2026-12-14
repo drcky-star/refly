@@ -284,6 +284,40 @@ async function cycleReading(ev, id, cur) {
   catch (e) { toast(e.message); }
 }
 function setReadingFilter(v) { state.reading = parseInt(v) || 0; loadRefs(); }
+// ---------------------------------------------------------- PDF içinde tam-metin arama
+function openFulltextSearch() {
+  showModal(`<h2>${t("🔎 PDF içinde ara")}</h2>
+    <p style="color:#6b7785;font-size:13px">${t("Eklediğin PDF'lerin TAM METNİNDE ara — başlık/özette değil, makalenin içinde.")}</p>
+    <div class="field"><input id="ftQ" placeholder="${t("Metinde geçen kelime/ifade")}" onkeydown="if(event.key==='Enter')runFulltextSearch()" autocomplete="off"></div>
+    <div style="display:flex;gap:10px"><span style="flex:1"></span>
+      <button onclick="closeModal()">${t("Kapat")}</button>
+      <button class="primary" onclick="runFulltextSearch()">${t("Ara")}</button></div>
+    <div id="ftBody"></div>`, true);
+}
+async function runFulltextSearch() {
+  const q = $("#ftQ").value.trim(); if (q.length < 2) return toast(t("Sorgu yaz"));
+  $("#ftBody").innerHTML = `<div class="ac-prog-label" style="margin-top:12px"><span class="spin"></span> ${t("Aranıyor…")}</div>`;
+  try {
+    const r = await api("/api/library/fulltext-search", { method: "POST", body: JSON.stringify({ query: q }) });
+    let html = "";
+    if (r.unindexed > 0) html += `<div style="margin:10px 0;padding:8px 10px;background:#fff7e6;border:1px solid #fde4b0;border-radius:8px;font-size:12.5px">${t("{0} PDF henüz indekslenmedi.", r.unindexed)} <button onclick="reindexPdfs()" style="margin-left:6px;padding:3px 10px">${t("Şimdi indeksle")}</button></div>`;
+    if (!r.results || !r.results.length) html += `<p style="margin-top:8px">${t("Eşleşme yok.")}</p>`;
+    else html += `<p style="font-size:12px;color:#8a97a8;margin:8px 0 4px">${t("{0} PDF'te bulundu:", r.results.length)}</p>` +
+      r.results.map(c => `<div class="cand" style="display:block">
+        <div class="cand-title" onclick="openEdit(${c.id})" style="cursor:pointer">${esc(c.title)}</div>
+        <div class="cand-meta">${esc((c.authors || [])[0] || "")} · ${esc(c.year)}${refLinks(c)}</div>
+        ${c.snippet ? `<div class="verify-quote">${esc(c.snippet)}</div>` : ""}</div>`).join("");
+    $("#ftBody").innerHTML = html;
+  } catch (e) { $("#ftBody").innerHTML = `<p style="color:#c0392b;margin-top:12px">${esc(e.message)}</p>`; }
+}
+async function reindexPdfs() {
+  toast(t("PDF'ler indeksleniyor…"), 9000);
+  try {
+    const r = await api("/api/library/reindex-pdfs", { method: "POST" });
+    toast(r.remaining ? t("{0} PDF indekslendi, {1} kaldı — tekrar bas", r.indexed, r.remaining) : t("{0} PDF indekslendi ✓", r.indexed), 5000);
+    runFulltextSearch();
+  } catch (e) { toast(e.message); }
+}
 async function restoreRef(id) { await api(`/api/refs/${id}/restore`, { method: "POST" }); toast(t("Geri yüklendi ✓")); loadRefs(); loadCollections(); }
 async function fetchOaPdf(id) {
   toast(t("Açık-erişim PDF aranıyor…"), 8000);

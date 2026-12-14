@@ -54,7 +54,7 @@ def default_sources() -> list[str]:
     env = os.getenv("REFLY_SOURCES", "").strip()
     if env:
         return [s.strip() for s in env.split(",") if s.strip()]
-    src = ["pubmed", "crossref", "europepmc", "arxiv"]
+    src = ["pubmed", "crossref", "europepmc", "arxiv", "preprints"]
     if os.getenv("SEMANTIC_SCHOLAR_API_KEY"):
         src.insert(3, "semantic_scholar")
     return src
@@ -84,6 +84,7 @@ class MultiSource:
             "europepmc": lambda q, rows, email: europe_pmc.search(q, rows=rows, email=email),
             "semantic_scholar": lambda q, rows, email: semantic_scholar.search(q, rows=rows, email=email),
             "arxiv": lambda q, rows, email: arxiv_src.search(q, rows=rows, email=email),
+            "preprints": lambda q, rows, email: europe_pmc.search_preprints(q, rows=rows, email=email),
         }
         return [(name, m[name]) for name in self.enabled if name in m]
 

@@ -367,6 +367,48 @@ def set_fulltext(rid: int, text: str):
         c.execute(qu, ua)
 
 
+def search_fulltext(query: str, limit: int = 30) -> list[dict]:
+    """Eklenen PDF'lerin TAM METNİNDE arar; eşleşen kayıt + snippet (eşleşme çevresi) döner."""
+    query = (query or "").strip()
+    if not query:
+        return []
+    q = ("SELECT * FROM refs WHERE deleted_at IS NULL AND fulltext IS NOT NULL "
+         "AND fulltext != '' AND fulltext LIKE ?")
+    args: list = [f"%{query}%"]
+    q, args = _scope(q, args)
+    q += " ORDER BY year DESC, id DESC LIMIT ?"
+    args.append(limit)
+    out = []
+    with _conn() as c:
+        rows = c.execute(q, args).fetchall()
+    ql = query.lower()
+    for row in rows:
+        ft = row["fulltext"] or ""
+        lo = ft.lower().find(ql)
+        snip = ""
+        if lo >= 0:
+            a = max(0, lo - 90)
+            b = min(len(ft), lo + len(query) + 130)
+            snip = ("…" if a > 0 else "") + " ".join(ft[a:b].split()) + ("…" if b < len(ft) else "")
+        rr = _row_to_ref(row)
+        rr["snippet"] = snip
+        out.append(rr)
+    return out
+
+
+def refs_needing_fulltext(limit: int = 50) -> list[dict]:
+    """PDF ekli olup henüz tam-metni çıkarılmamış kayıtlar (geri-doldurma için)."""
+    q = ("SELECT id, attachment FROM refs WHERE deleted_at IS NULL "
+         "AND attachment IS NOT NULL AND attachment != '' "
+         "AND (fulltext IS NULL OR fulltext = '') LIMIT ?")
+    args: list = [limit]
+    q, args = _scope(q.replace(" LIMIT ?", ""), args[:-1])
+    q += " LIMIT ?"
+    args.append(limit)
+    with _conn() as c:
+        return [dict(r) for r in c.execute(q, args).fetchall()]
+
+
 def set_integrity(rid: int, info: dict | None):
     q, args = _scope("UPDATE refs SET integrity=? WHERE id=?", [json.dumps(info) if info else None, rid])
     with _conn() as c:

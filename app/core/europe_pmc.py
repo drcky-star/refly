@@ -31,6 +31,17 @@ def search(query: str, rows: int = 8, email: str = "") -> list[dict]:
         return []
 
 
+def search_preprints(query: str, rows: int = 8, email: str = "") -> list[dict]:
+    """Europe PMC'de PREPRINT (medRxiv/bioRxiv/Research Square — SRC:PPR) arar.
+    En yeni bulguları yakalar (henüz yayınlanmamış). Hata → []."""
+    recs = search(f"({query}) AND (SRC:PPR)", rows=rows, email=email)
+    for r in recs:
+        r["source"] = "preprint"
+        if not (r.get("journal") or "").strip():
+            r["journal"] = "Preprint"
+    return recs
+
+
 def fetch_doi(doi: str, email: str = "") -> dict | None:
     """DOI ile tek kayıt getirir (query=DOI:"..."). Bulunamazsa → None."""
     doi = _clean_doi(doi)
