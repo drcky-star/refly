@@ -141,6 +141,12 @@ def _migrate(c):
         # Eski kullanıcılar zaten kullanıyordu — hepsini doğrulanmış say (kilitleme).
         c.execute("ALTER TABLE users ADD COLUMN verified INTEGER DEFAULT 0")
         c.execute("UPDATE users SET verified=1")
+    # İki aşamalı doğrulama (opt-in) — varsayılan KAPALI, mevcut kullanıcılar etkilenmez.
+    for col, ddl in (("totp_secret", "TEXT"),
+                     ("twofa_enabled", "INTEGER DEFAULT 0"),
+                     ("recovery_codes", "TEXT")):
+        if hu and col not in hu:
+            c.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
 
     # Performans indeksleri — user_id kolonları migration'dan SONRA kesin var.
     # Çok kiracılı (_scope) sorgular her istekte user_id filtreliyor; ölçekte kritik.
@@ -584,6 +590,69 @@ def get_user(uid: int) -> dict | None:
     with _conn() as c:
         row = c.execute("SELECT id, email, name, verified FROM users WHERE id=?", (uid,)).fetchone()
     return dict(row) if row else None
+
+
+def get_user_full(uid: int) -> dict | None:
+    """Tüm kullanıcı kolonları (2FA alanları dahil)."""
+    with _conn() as c:
+        row = c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    return dict(row) if row else None
+
+
+def twofa_enabled(uid: int) -> bool:
+    u = get_user_full(uid)
+    return bool(u and u.get("twofa_enabled"))
+
+
+def set_totp_secret(uid: int, secret: str):
+    with _conn() as c:
+        c.execute("UPDATE users SET totp_secret=? WHERE id=?", (secret, uid))
+
+
+def enable_twofa(uid: int, recovery_codes: list[str]):
+    with _conn() as c:
+        c.execute("UPDATE users SET twofa_enabled=1, recovery_codes=? WHERE id=?",
+                  (json.dumps(recovery_codes), uid))
+
+
+def disable_twofa(uid: int):
+    with _conn() as c:
+        c.execute("UPDATE users SET twofa_enabled=0, totp_secret=NULL, recovery_codes=NULL WHERE id=?",
+                  (uid,))
+
+
+def consume_recovery_code(uid: int, code: str) -> bool:
+    """Kurtarma kodunu doğrular ve tüketir (tek kullanımlık)."""
+    code = (code or "").strip().upper().replace(" ", "")
+    if not code:
+        return False
+    u = get_user_full(uid)
+    try:
+        codes = json.loads((u or {}).get("recovery_codes") or "[]")
+    except Exception:
+        codes = []
+    if code in codes:
+        codes.remove(code)
+        with _conn() as c:
+            c.execute("UPDATE users SET recovery_codes=? WHERE id=?", (json.dumps(codes), uid))
+        return True
+    return False
+
+
+def export_account(uid) -> dict:
+    """Kullanıcının tüm verisi (hesap + koleksiyonlar + referanslar). KVKK/GDPR 'verimi indir'."""
+    with _conn() as c:
+        u = c.execute("SELECT id, email, name, plan, verified, created_at FROM users WHERE id=?",
+                      (uid,)).fetchone()
+        refs = [dict(r) for r in c.execute(
+            "SELECT * FROM refs WHERE (user_id=? OR ? IS NULL) AND deleted_at IS NULL "
+            "ORDER BY id", (uid, uid)).fetchall()]
+        colls = [dict(r) for r in c.execute(
+            "SELECT * FROM collections WHERE user_id=? OR ? IS NULL ORDER BY id", (uid, uid)).fetchall()]
+    for r in refs:
+        r.pop("fulltext", None)          # çok büyük olabilir; notlar/etiketler kalır
+    return {"account": dict(u) if u else None, "collections": colls,
+            "references": refs, "reference_count": len(refs)}
 
 
 def verify_user(email: str, password: str) -> dict | None:

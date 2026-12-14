@@ -4,7 +4,7 @@ import io
 import json
 import threading
 import uuid
-from flask import Blueprint, render_template, request, jsonify, send_file, session
+from flask import Blueprint, render_template, request, jsonify, send_file, session, Response
 
 from .config import Config
 from .core import (db, pubmed, crossref, references as ref, csl, docx_export,
@@ -1057,6 +1057,18 @@ def api_coi_statement():
     else:
         stmt = disclosure.build_coi(funding, conflicts)
     return jsonify({"statement": stmt})
+
+
+@bp.get("/api/account/export")
+def api_account_export():
+    """Kullanıcının tüm verisini tek JSON dosyası olarak indirir (giriş şart)."""
+    import datetime as _dt
+    data = db.export_account(db.current_user())
+    data["exported_at"] = _dt.datetime.now().isoformat(timespec="seconds")
+    data["source"] = "reflyapp.com"
+    payload = json.dumps(data, ensure_ascii=False, indent=2)
+    return Response(payload, mimetype="application/json; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="refly-export.json"'})
 
 
 @bp.post("/api/pico-query")

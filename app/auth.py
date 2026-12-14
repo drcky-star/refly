@@ -13,7 +13,7 @@ from flask import (Blueprint, request, session, redirect, jsonify,
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 
 from .config import Config
-from .core import db, mailer
+from .core import db, mailer, totp
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -84,6 +84,56 @@ _PAGE = """<!doctype html><html dir="{{ dir }}"><head><meta charset="utf-8">
   <div class="alt">{{ alt_text }} <a href="{{ alt_url }}">{{ alt_link }}</a></div>
   <div class="legal"><a href="/privacy" target="_blank">Privacy</a> · <a href="/terms" target="_blank">Terms</a></div>
 </form></body></html>"""
+
+
+# İki aşamalı doğrulama — giriş ikinci adımı
+_2FA_PAGE = """<!doctype html><html dir="{{ dir }}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Refly · {{ tr.twofa }}</title>
+<style>
+ body{font-family:-apple-system,"Segoe UI",sans-serif;background:#f6f7f9;display:flex;
+   align-items:center;justify-content:center;height:100vh;margin:0}
+ .card{background:#fff;border:1px solid #e3e7ec;border-radius:14px;padding:30px;width:340px;
+   box-shadow:0 6px 24px rgba(20,30,50,.06)}
+ h1{font-size:22px;margin:0 0 4px;display:flex;align-items:center;gap:9px}
+ h1 img{width:30px;height:30px;border-radius:7px}
+ p.sub{color:#6b7785;margin:0 0 18px;font-size:13px}
+ input{width:100%;padding:10px;border:1px solid #d8dee6;border-radius:8px;margin-bottom:10px;
+   box-sizing:border-box;font-size:18px;letter-spacing:3px;text-align:center}
+ button{width:100%;padding:11px;background:#6d28d9;color:#fff;border:0;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer}
+ .err{color:#c0392b;font-size:13px;margin-bottom:10px}
+ .legal{text-align:center;margin-top:16px;font-size:12px;color:#9aa4b0}
+</style></head><body>
+<form class="card" method="post">
+  <h1><img src="/static/refly-icon-128.png" alt="">Refly</h1>
+  <p class="sub">🔐 {{ tr.twofa_sub }}</p>
+  {% if error %}<div class="err">{{ error }}</div>{% endif %}
+  <input name="code" inputmode="text" autocomplete="one-time-code" placeholder="{{ tr.code }}" autofocus required>
+  <button>{{ tr.verify }}</button>
+  <div class="legal">{{ tr.recovery_hint }}</div>
+</form></body></html>"""
+
+_2FA_T = {
+    "tr": {"twofa": "İki aşamalı doğrulama", "twofa_sub": "Authenticator uygulamandaki 6 haneli kodu gir",
+           "code": "6 haneli kod", "verify": "Doğrula", "bad_code": "Kod hatalı veya süresi dolmuş.",
+           "recovery_hint": "Authenticator'a erişemiyor musun? Bir kurtarma kodu gir.",
+           "too_many": "Çok fazla deneme — birkaç dakika bekle."},
+    "en": {"twofa": "Two-factor authentication", "twofa_sub": "Enter the 6-digit code from your authenticator app",
+           "code": "6-digit code", "verify": "Verify", "bad_code": "Invalid or expired code.",
+           "recovery_hint": "Can't access your authenticator? Enter a recovery code.",
+           "too_many": "Too many attempts — please wait a few minutes."},
+    "fr": {"twofa": "Authentification à deux facteurs", "twofa_sub": "Saisissez le code à 6 chiffres de votre application d'authentification",
+           "code": "Code à 6 chiffres", "verify": "Vérifier", "bad_code": "Code invalide ou expiré.",
+           "recovery_hint": "Pas d'accès à votre authentification ? Saisissez un code de récupération.",
+           "too_many": "Trop de tentatives — veuillez patienter quelques minutes."},
+    "de": {"twofa": "Zwei-Faktor-Authentifizierung", "twofa_sub": "Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App ein",
+           "code": "6-stelliger Code", "verify": "Bestätigen", "bad_code": "Ungültiger oder abgelaufener Code.",
+           "recovery_hint": "Kein Zugriff auf Ihren Authenticator? Geben Sie einen Wiederherstellungscode ein.",
+           "too_many": "Zu viele Versuche — bitte warten Sie einige Minuten."},
+    "ar": {"twofa": "المصادقة الثنائية", "twofa_sub": "أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة",
+           "code": "رمز من 6 أرقام", "verify": "تحقّق", "bad_code": "رمز غير صالح أو منتهي الصلاحية.",
+           "recovery_hint": "لا يمكنك الوصول إلى تطبيق المصادقة؟ أدخل رمز استرداد.",
+           "too_many": "محاولات كثيرة — يرجى الانتظار بضع دقائق."},
+}
 
 
 # Giriş/kayıt sayfası çevirileri (dil çerezine göre)
@@ -237,6 +287,16 @@ def _login_user(uid: int, fallback_name: str = ""):
     return redirect(url_for("refly.index"))
 
 
+def _complete_login(uid: int, name: str = ""):
+    """2FA açıksa ikinci adıma yönlendirir; değilse doğrudan giriş yapar."""
+    if db.twofa_enabled(uid):
+        session.clear()                       # sabitlemeyi önle; sadece bekleyen 2FA'yı tut
+        session["pending_2fa_uid"] = uid
+        session["pending_2fa_name"] = name
+        return redirect(url_for("auth.login_2fa"))
+    return _login_user(uid, name)
+
+
 @auth_bp.route("/auth/google")
 def google_login():
     """OAuth akışını başlat — Google'ın onay ekranına yönlendir."""
@@ -304,7 +364,7 @@ def google_callback():
         uid = db.create_user(email, secrets.token_urlsafe(32), name, verified=True)
     if not db.is_verified(uid):        # Google e-postayı zaten doğruladı
         db.set_verified(uid, True)
-    return _login_user(uid, name or email)
+    return _complete_login(uid, name or email)
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
@@ -317,7 +377,7 @@ def login():
         else:
             u = db.verify_user(request.form.get("email", ""), request.form.get("password", ""))
             if u:
-                return _login_user(u["id"], u["name"] or u["email"])
+                return _complete_login(u["id"], u["name"] or u["email"])
             error = tr["bad"]
     return render_template_string(_PAGE, title=tr["login"], subtitle=tr["sub_login"], tr=tr,
                                   dir="rtl" if lang == "ar" else "ltr", error=error, register=False,
@@ -359,6 +419,86 @@ def logout():
     return redirect(url_for("auth.login"))
 
 
+@auth_bp.route("/login/2fa", methods=["GET", "POST"])
+def login_2fa():
+    """Giriş ikinci adımı — TOTP kodu veya kurtarma kodu."""
+    uid = session.get("pending_2fa_uid")
+    _, lang = _tr()
+    tr = _2FA_T.get(lang, _2FA_T["en"])
+    if not uid:
+        return redirect(url_for("auth.login"))
+    error = None
+    if request.method == "POST":
+        if _rate_limited(f"2fa:{_client_ip()}", 10, 300):
+            error = tr["too_many"]
+        else:
+            code = request.form.get("code", "")
+            u = db.get_user_full(uid)
+            ok = bool(u and u.get("totp_secret") and totp.verify(u["totp_secret"], code))
+            if not ok:
+                ok = db.consume_recovery_code(uid, code)
+            if ok:
+                return _login_user(uid, session.get("pending_2fa_name", ""))
+            error = tr["bad_code"]
+    return render_template_string(_2FA_PAGE, tr=tr, dir="rtl" if lang == "ar" else "ltr", error=error)
+
+
+@auth_bp.get("/account/2fa/status")
+def twofa_status():
+    uid = session.get("uid")
+    if not uid:
+        return jsonify({"enabled": False, "auth": False})
+    return jsonify({"enabled": db.twofa_enabled(uid), "auth": True})
+
+
+@auth_bp.post("/account/2fa/setup")
+def twofa_setup():
+    """2FA kurulumu başlat — gizli anahtar üret (henüz ETKİN DEĞİL)."""
+    uid = session.get("uid")
+    if not uid:
+        return jsonify({"error": "unauthorized"}), 401
+    u = db.get_user_full(uid)
+    secret = totp.new_secret()
+    session["pending_totp_secret"] = secret
+    return jsonify({"secret": secret,
+                    "otpauth": totp.provisioning_uri(secret, (u or {}).get("email") or "user")})
+
+
+@auth_bp.post("/account/2fa/enable")
+def twofa_enable():
+    """Kurulumdaki kodu doğrula → 2FA'yı etkinleştir + kurtarma kodları döndür."""
+    uid = session.get("uid")
+    if not uid:
+        return jsonify({"error": "unauthorized"}), 401
+    secret = session.get("pending_totp_secret")
+    if not secret:
+        return jsonify({"error": "no_setup"}), 400
+    if not totp.verify(secret, (request.json or {}).get("code", "")):
+        return jsonify({"error": "bad_code"}), 400
+    recovery = totp.new_recovery_codes()
+    db.set_totp_secret(uid, secret)
+    db.enable_twofa(uid, recovery)
+    session.pop("pending_totp_secret", None)
+    return jsonify({"ok": True, "recovery_codes": recovery})
+
+
+@auth_bp.post("/account/2fa/disable")
+def twofa_disable():
+    """2FA'yı kapat — mevcut TOTP kodu veya kurtarma kodu gerekir."""
+    uid = session.get("uid")
+    if not uid:
+        return jsonify({"error": "unauthorized"}), 401
+    u = db.get_user_full(uid)
+    code = (request.json or {}).get("code", "")
+    ok = bool(u and u.get("totp_secret") and totp.verify(u["totp_secret"], code))
+    if not ok:
+        ok = db.consume_recovery_code(uid, code)
+    if not ok:
+        return jsonify({"error": "bad_code"}), 400
+    db.disable_twofa(uid)
+    return jsonify({"ok": True})
+
+
 @auth_bp.route("/verify/<token>")
 def verify_email(token):
     _, lang = _tr()
@@ -394,7 +534,7 @@ def resend_verification():
 
 # Giriş gerektirmeyen uç noktalar (auth açıkken bile)
 _OPEN = {"auth.login", "auth.register", "auth.logout", "auth.verify_email", "static",
-         "auth.google_login", "auth.google_callback",
+         "auth.google_login", "auth.google_callback", "auth.login_2fa",
          "refly.addin_manifest", "refly.healthz", "refly.home", "refly.contact_sales",
          "refly.user_count", "refly.robots_txt", "refly.sitemap_xml",
          "refly.privacy", "refly.terms", "refly.api_billing_webhook",

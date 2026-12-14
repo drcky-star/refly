@@ -403,6 +403,60 @@ async function runPico() {
       : `<p style="margin-top:8px">${t("Sonuç bulunamadı.")}</p>`);
   } catch (e) { $("#picoBody").innerHTML = `<p style="color:#c0392b;margin-top:12px">${esc(e.message)}</p>`; }
 }
+// ---------------------------------------------------------- hesap verisi dışa aktarma (#9)
+function exportData() {
+  toast(t("Verin indiriliyor…"));
+  window.location.href = "/api/account/export";
+}
+// ---------------------------------------------------------- güvenlik / 2FA (#10, opt-in)
+function _2faErr(e) { return e.message === "bad_code" ? t("Kod hatalı veya süresi dolmuş.") : (e.message === "no_setup" ? t("Önce kurulumu başlat.") : e.message); }
+async function openSecurity() {
+  showModal(`<h2>${t("🔐 Güvenlik")}</h2><div id="secBody"><div class="ac-prog-label" style="margin-top:12px"><span class="spin"></span></div></div>`, true);
+  try { renderSecurity((await api("/account/2fa/status")).enabled); }
+  catch (e) { $("#secBody").innerHTML = `<p style="color:#c0392b">${esc(e.message)}</p>`; }
+}
+function renderSecurity(enabled) {
+  if (enabled) {
+    $("#secBody").innerHTML = `<p style="color:#15803d;font-weight:600;margin-top:6px">${t("✓ İki aşamalı doğrulama açık.")}</p>
+      <p style="color:#6b7785;font-size:13px">${t("Kapatmak için authenticator kodunu veya bir kurtarma kodunu gir.")}</p>
+      <div class="field"><input id="sec2faCode" placeholder="${t("6 haneli kod / kurtarma kodu")}" autocomplete="one-time-code"></div>
+      <div class="modal-actions"><button onclick="closeModal()">${t("Kapat")}</button>
+        <button class="primary" style="background:var(--danger);box-shadow:none" onclick="disable2fa()">${t("2FA'yı kapat")}</button></div>`;
+  } else {
+    $("#secBody").innerHTML = `<p style="color:#6b7785;font-size:13px;margin-top:6px">${t("Hesabına ekstra güvenlik: girişte parolana ek olarak authenticator kodu istenir. İsteğe bağlı.")}</p>
+      <div class="modal-actions"><button onclick="closeModal()">${t("Kapat")}</button>
+        <button class="primary" onclick="setup2fa()">${t("2FA'yı kur")}</button></div>`;
+  }
+}
+async function setup2fa() {
+  $("#secBody").innerHTML = `<div class="ac-prog-label" style="margin-top:12px"><span class="spin"></span></div>`;
+  try {
+    const d = await api("/account/2fa/setup", { method: "POST" });
+    $("#secBody").innerHTML = `
+      <p style="font-size:13px;margin-top:6px">${t("1) Authenticator uygulamana (Google Authenticator, Authy, 1Password…) bu anahtarı ekle:")}</p>
+      <div class="verify-quote" style="user-select:all;font-family:monospace;font-size:15px;letter-spacing:1.5px">${esc(d.secret)}</div>
+      <p style="font-size:12px;margin-top:6px"><a href="${esc(d.otpauth)}" style="color:var(--brand)">${t("📲 Uygulamada aç")}</a></p>
+      <p style="font-size:13px;margin-top:12px">${t("2) Uygulamada beliren 6 haneli kodu gir:")}</p>
+      <div class="field"><input id="sec2faCode" placeholder="123456" inputmode="numeric" autocomplete="one-time-code" onkeydown="if(event.key==='Enter')confirm2fa()"></div>
+      <div class="modal-actions"><button onclick="openSecurity()">${t("Geri")}</button>
+        <button class="primary" onclick="confirm2fa()">${t("Etkinleştir")}</button></div>`;
+  } catch (e) { $("#secBody").innerHTML = `<p style="color:#c0392b">${esc(_2faErr(e))}</p>`; }
+}
+async function confirm2fa() {
+  const code = ($("#sec2faCode").value || "").trim();
+  try {
+    const d = await api("/account/2fa/enable", { method: "POST", body: JSON.stringify({ code }) });
+    $("#secBody").innerHTML = `<p style="color:#15803d;font-weight:600;margin-top:6px">${t("✓ İki aşamalı doğrulama etkinleştirildi.")}</p>
+      <p style="font-size:13px;margin-top:8px">${t("⚠ Bu kurtarma kodlarını güvenli bir yere kaydet — telefonunu kaybedersen giriş için gerekir. Bir daha gösterilmez:")}</p>
+      <div class="verify-quote" style="font-family:monospace;font-size:14px;line-height:1.9;user-select:all">${(d.recovery_codes || []).map(esc).join("<br>")}</div>
+      <div class="modal-actions"><button class="primary" onclick="closeModal()">${t("Kaydettim, kapat")}</button></div>`;
+  } catch (e) { toast(_2faErr(e)); }
+}
+async function disable2fa() {
+  const code = ($("#sec2faCode").value || "").trim();
+  try { await api("/account/2fa/disable", { method: "POST", body: JSON.stringify({ code }) }); toast(t("2FA kapatıldı.")); renderSecurity(false); }
+  catch (e) { toast(_2faErr(e)); }
+}
 async function restoreRef(id) { await api(`/api/refs/${id}/restore`, { method: "POST" }); toast(t("Geri yüklendi ✓")); loadRefs(); loadCollections(); }
 async function fetchOaPdf(id) {
   toast(t("Açık-erişim PDF aranıyor…"), 8000);
