@@ -91,6 +91,12 @@
       <button class="magic" onclick="openWriter()" data-i18n="✍️ Yaz &amp; atıfla">✍️ Write &amp; cite</button>
       <button onclick="checkIntegrity()" data-i18n="🔬 Geri çekilme">🔬 Retractions</button>
       <button onclick="openAudit()" data-i18n="🕵️ Atıf denetle">🕵️ Verify citations</button>
+      <select id="readFilter" onchange="setReadingFilter(this.value)" data-i18n-title="Okuma durumuna göre filtrele" title="Filter by reading status" style="max-width:155px">
+        <option value="0" data-i18n="📖 Okuma: tümü">📖 Reading: all</option>
+        <option value="1" data-i18n="📘 Okunacak">📘 To-read</option>
+        <option value="2" data-i18n="📖 Okunuyor">📖 Reading</option>
+        <option value="3" data-i18n="✅ Okundu">✅ Read</option>
+      </select>
       <span id="selInfo" class="sel-info"></span>
     </div>
 

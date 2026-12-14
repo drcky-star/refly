@@ -127,7 +127,8 @@ def _migrate(c):
     """Eski veritabanlarına eksik kolonları ekler (kayıp olmadan)."""
     have = {r["name"] for r in c.execute("PRAGMA table_info(refs)").fetchall()}
     for col, ddl in (("starred", "INTEGER DEFAULT 0"), ("integrity", "TEXT"),
-                     ("attachment", "TEXT"), ("user_id", "INTEGER")):
+                     ("attachment", "TEXT"), ("user_id", "INTEGER"),
+                     ("reading", "INTEGER DEFAULT 0"), ("fulltext", "TEXT")):
         if col not in have:
             c.execute(f"ALTER TABLE refs ADD COLUMN {col} {ddl}")
     hc = {r["name"] for r in c.execute("PRAGMA table_info(collections)").fetchall()}
@@ -198,6 +199,10 @@ def _row_to_ref(row: sqlite3.Row) -> dict:
         d["integrity"] = None
     d["starred"] = bool(d.get("starred"))
     d["has_attachment"] = bool(d.get("attachment"))
+    d["reading"] = int(d.get("reading") or 0)
+    d["has_note"] = bool((d.get("notes") or "").strip())
+    d["has_fulltext"] = bool((d.get("fulltext") or "").strip())
+    d.pop("fulltext", None)   # tam metin istemciye gönderilmez (büyük); yalnız sunucu araması
     return d
 
 
@@ -292,9 +297,13 @@ def get_ref(rid: int) -> dict | None:
     return _row_to_ref(row) if row else None
 
 
-def list_refs(collection_id="all", search: str = "", tag: str = "", starred: bool = False) -> list[dict]:
+def list_refs(collection_id="all", search: str = "", tag: str = "", starred: bool = False,
+              reading: int | None = None) -> list[dict]:
     q = "SELECT * FROM refs WHERE deleted_at IS NULL"
     args: list = []
+    if reading in (1, 2, 3):
+        q += " AND reading=?"
+        args.append(reading)
     if collection_id not in ("all", None, ""):
         if collection_id == "none":
             q += " AND collection_id IS NULL"
@@ -341,6 +350,21 @@ def toggle_star(rid: int) -> bool:
         qu, ua = _scope("UPDATE refs SET starred=?, updated_at=? WHERE id=?", [new, _now(), rid])
         c.execute(qu, ua)
     return bool(new)
+
+
+def set_reading(rid: int, status: int) -> bool:
+    """Okuma durumu: 0=yok, 1=okunacak, 2=okunuyor, 3=okundu."""
+    status = status if status in (0, 1, 2, 3) else 0
+    qu, ua = _scope("UPDATE refs SET reading=?, updated_at=? WHERE id=?", [status, _now(), rid])
+    with _conn() as c:
+        cur = c.execute(qu, ua)
+        return cur.rowcount > 0
+
+
+def set_fulltext(rid: int, text: str):
+    qu, ua = _scope("UPDATE refs SET fulltext=? WHERE id=?", [(text or "")[:200000], rid])
+    with _conn() as c:
+        c.execute(qu, ua)
 
 
 def set_integrity(rid: int, info: dict | None):

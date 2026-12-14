@@ -4,6 +4,16 @@
 
 const I18N = {
   en: {
+    "Okuma durumu": "Reading status",
+    "Okunacak": "To read",
+    "Okunuyor": "Reading",
+    "Okundu": "Read",
+    "Not var — aç": "Has a note — open",
+    "Okuma durumuna göre filtrele": "Filter by reading status",
+    "📖 Okuma: tümü": "📖 Reading: all",
+    "📘 Okunacak": "📘 To-read",
+    "📖 Okunuyor": "📖 Reading",
+    "✅ Okundu": "✅ Read",
     "📌 Doğrula — her kaynağın destekleyen pasajı:": "📌 Verify — the supporting passage from each source:",
     "Referans sağlığı": "Reference health",
     "Bütünlük bayrağı yok": "No integrity flags",
@@ -471,6 +481,16 @@ const I18N = {
   },
 
   fr: {
+    "Okuma durumu": "Statut de lecture",
+    "Okunacak": "À lire",
+    "Okunuyor": "En cours",
+    "Okundu": "Lu",
+    "Not var — aç": "Note présente — ouvrir",
+    "Okuma durumuna göre filtrele": "Filtrer par statut de lecture",
+    "📖 Okuma: tümü": "📖 Lecture : tout",
+    "📘 Okunacak": "📘 À lire",
+    "📖 Okunuyor": "📖 En cours",
+    "✅ Okundu": "✅ Lu",
     "📌 Doğrula — her kaynağın destekleyen pasajı:": "📌 Vérifier — le passage justificatif de chaque source :",
     "Referans sağlığı": "Santé de la référence",
     "Bütünlük bayrağı yok": "Aucun signalement d'intégrité",
@@ -920,6 +940,16 @@ const I18N = {
   },
 
   de: {
+    "Okuma durumu": "Lesestatus",
+    "Okunacak": "Zu lesen",
+    "Okunuyor": "Wird gelesen",
+    "Okundu": "Gelesen",
+    "Not var — aç": "Notiz vorhanden — öffnen",
+    "Okuma durumuna göre filtrele": "Nach Lesestatus filtern",
+    "📖 Okuma: tümü": "📖 Lesen: alle",
+    "📘 Okunacak": "📘 Zu lesen",
+    "📖 Okunuyor": "📖 Wird gelesen",
+    "✅ Okundu": "✅ Gelesen",
     "📌 Doğrula — her kaynağın destekleyen pasajı:": "📌 Überprüfen — die belegende Passage jeder Quelle:",
     "Referans sağlığı": "Referenz-Status",
     "Bütünlük bayrağı yok": "Keine Integritätswarnungen",
@@ -1369,6 +1399,16 @@ const I18N = {
   },
 
   ar: {
+    "Okuma durumu": "حالة القراءة",
+    "Okunacak": "للقراءة",
+    "Okunuyor": "قيد القراءة",
+    "Okundu": "مقروء",
+    "Not var — aç": "يحتوي ملاحظة — افتح",
+    "Okuma durumuna göre filtrele": "تصفية حسب حالة القراءة",
+    "📖 Okuma: tümü": "📖 القراءة: الكل",
+    "📘 Okunacak": "📘 للقراءة",
+    "📖 Okunuyor": "📖 قيد القراءة",
+    "✅ Okundu": "✅ مقروء",
     "📌 Doğrula — her kaynağın destekleyen pasajı:": "📌 تحقّق — المقطع الداعم من كل مصدر:",
     "Referans sağlığı": "حالة المرجع",
     "Bütünlük bayrağı yok": "لا إشارات نزاهة",

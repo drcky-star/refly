@@ -158,6 +158,7 @@ async function loadRefs() {
   let url = `/api/refs?collection=${state.collection}&search=${encodeURIComponent(search)}`;
   if (state.view === "starred") url += "&starred=1";
   if (state.tag) url += `&tag=${encodeURIComponent(state.tag)}`;
+  if (state.reading) url += "&reading=" + state.reading;
   const { refs } = await api(url);
   state.refs = refs;
   renderRefs();
@@ -202,6 +203,7 @@ function renderRefs() {
     row.innerHTML = `
       <input type="checkbox" ${state.selected.has(r.id) ? "checked" : ""} onchange="toggleSel(${r.id})">
       <span class="star ${r.starred ? "on" : ""}" onclick="toggleStar(${r.id})" title="${t("Yıldızla")}">${r.starred ? "★" : "☆"}</span>
+      <span class="rdot r${r.reading || 0}" onclick="cycleReading(event,${r.id},${r.reading || 0})" title="${readingLabel(r.reading || 0)}">●</span>
       <div class="ref-main">
         <div class="ref-title" onclick="openEdit(${r.id})">${esc(r.title) || t("(başlıksız)")}</div>
         <div class="ref-meta">${esc(authors)}${authors ? " · " : ""}<i>${esc(journal)}</i>${r.year ? " · " + esc(r.year) : ""}</div>
@@ -209,6 +211,7 @@ function renderRefs() {
           ${r.doi ? `<span class="badge doi">DOI</span>` : ""}
           ${r.pmid ? `<span class="badge">PMID ${esc(r.pmid)}</span>` : ""}
           ${r.has_attachment ? `<span class="badge pdf" onclick="openPdf(event,${r.id})" title="${t("PDF'i aç")}">📎 PDF</span>` : ""}
+          ${r.has_note ? `<span class="badge" onclick="openEdit(${r.id})" title="${t("Not var — aç")}" style="cursor:pointer">📝</span>` : ""}
           ${integ ? `<span class="badge ${integ.kind}" title="${esc(integ.note)}">${integ.kind === "retracted" ? t("⚠ GERİ ÇEKİLMİŞ") : integ.kind === "concern" ? t("⚠ Endişe ifadesi") : t("Erratum")}</span>` : ""}
           ${(r.tags || []).map(tg => `<span class="badge">#${esc(tg)}</span>`).join("")}
         </div>
@@ -272,6 +275,15 @@ async function enrichAll() {
   toast(m, 5000); loadRefs();
 }
 async function toggleStar(id) { await api(`/api/refs/${id}/star`, { method: "POST" }); loadRefs(); loadCollections(); }
+const READING_NAMES = ["—", "Okunacak", "Okunuyor", "Okundu"];
+function readingLabel(s) { return t("Okuma durumu") + ": " + t(READING_NAMES[s] || "—"); }
+async function cycleReading(ev, id, cur) {
+  ev.stopPropagation();
+  const next = (cur + 1) % 4;
+  try { await api(`/api/refs/${id}/reading`, { method: "POST", body: JSON.stringify({ status: next }) }); loadRefs(); }
+  catch (e) { toast(e.message); }
+}
+function setReadingFilter(v) { state.reading = parseInt(v) || 0; loadRefs(); }
 async function restoreRef(id) { await api(`/api/refs/${id}/restore`, { method: "POST" }); toast(t("Geri yüklendi ✓")); loadRefs(); loadCollections(); }
 async function fetchOaPdf(id) {
   toast(t("Açık-erişim PDF aranıyor…"), 8000);

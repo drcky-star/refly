@@ -333,12 +333,26 @@ def api_refs():
     search = request.args.get("search", "").strip()
     tag = request.args.get("tag", "").strip()
     starred = request.args.get("starred") == "1"
-    return jsonify({"refs": db.list_refs(coll, search, tag=tag, starred=starred)})
+    try:
+        reading = int(request.args.get("reading", "0")) or None
+    except ValueError:
+        reading = None
+    return jsonify({"refs": db.list_refs(coll, search, tag=tag, starred=starred, reading=reading)})
 
 
 @bp.post("/api/refs/<int:rid>/star")
 def api_star(rid):
     return jsonify({"starred": db.toggle_star(rid)})
+
+
+@bp.post("/api/refs/<int:rid>/reading")
+def api_reading(rid):
+    """Okuma durumu: 0=yok, 1=okunacak, 2=okunuyor, 3=okundu."""
+    try:
+        status = int((request.json or {}).get("status", 0))
+    except (TypeError, ValueError):
+        status = 0
+    return jsonify({"ok": db.set_reading(rid, status), "reading": status if status in (1, 2, 3) else 0})
 
 
 # ------------------------------------------------------------- PDF ekleri
