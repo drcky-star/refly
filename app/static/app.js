@@ -370,6 +370,39 @@ async function genCoi() {
   } catch (e) { toast(e.message); }
   if (btn) { btn.disabled = false; btn.textContent = lbl; }
 }
+// ---------------------------------------------------------- PICO klinik soru oluşturucu
+function openPico() {
+  showModal(`<h2>${t("🧭 PICO klinik soru")}</h2>
+    <p style="color:#6b7785;font-size:13px">${t("Klinik soruyu PICO olarak gir; Refly bunu etkili bir arama sorgusuna çevirip kaynakları getirir.")}</p>
+    <div class="field"><label>${t("P — Popülasyon / hasta")}</label><input id="picoP" placeholder="${t("ör. kronik bel ağrısı olan erişkinler")}"></div>
+    <div class="field"><label>${t("I — Girişim")}</label><input id="picoI" placeholder="${t("ör. egzersiz tedavisi")}"></div>
+    <div class="field"><label>${t("C — Karşılaştırma (opsiyonel)")}</label><input id="picoC" placeholder="${t("ör. standart bakım")}"></div>
+    <div class="field"><label>${t("O — Sonuç")}</label><input id="picoO" placeholder="${t("ör. ağrı ve fonksiyon")}"></div>
+    <div class="modal-actions"><button onclick="closeModal()">${t("Kapat")}</button>
+      <button class="primary magic" onclick="runPico()">${t("Sorgu oluştur & ara")}</button></div>
+    <div id="picoBody"></div>`, true);
+}
+function _picoQueryBox(q) {
+  return `<div class="verify-quote" style="margin-top:10px"><b>${t("Sorgu")}:</b> ${esc(q.query)}${q.rationale ? `<div style="color:#8a97a8;font-size:12px;margin-top:4px">${esc(q.rationale)}</div>` : ""}</div>`;
+}
+async function runPico() {
+  const p = $("#picoP").value.trim(), i = $("#picoI").value.trim(), c = $("#picoC").value.trim(), o = $("#picoO").value.trim();
+  if (!(p || i || c || o)) return toast(t("En az bir alan doldur"));
+  $("#picoBody").innerHTML = `<div class="ac-prog-label" style="margin-top:12px"><span class="spin"></span> ${t("Sorgu oluşturuluyor…")}</div>`;
+  try {
+    const q = await api("/api/pico-query", { method: "POST", body: JSON.stringify({ p, i, c, o }) });
+    $("#picoBody").innerHTML = _picoQueryBox(q) + `<div class="ac-prog-label" style="margin-top:10px"><span class="spin"></span> ${t("Kaynaklar aranıyor…")}</div>`;
+    const { candidates } = await api("/api/import/search", { method: "POST", body: JSON.stringify({ query: q.query }) });
+    _cands = candidates;
+    $("#picoBody").innerHTML = _picoQueryBox(q) + (candidates.length
+      ? candidates.map((c, i) => `<div class="cand"><input type="checkbox" id="c${i}" checked>
+          <div><div class="cand-title">${esc(c.title)}</div>
+          <div class="cand-meta">${esc((c.authors || []).slice(0, 3).join(", "))} · ${esc(c.iso || c.journal)} · ${esc(c.year)}</div></div></div>`).join("")
+        + `<div class="modal-actions"><button onclick="closeModal()">${t("Kapat")}</button>
+            <button class="primary" onclick="addSelectedCands()">${t("Seçilenleri ekle")}</button></div>`
+      : `<p style="margin-top:8px">${t("Sonuç bulunamadı.")}</p>`);
+  } catch (e) { $("#picoBody").innerHTML = `<p style="color:#c0392b;margin-top:12px">${esc(e.message)}</p>`; }
+}
 async function restoreRef(id) { await api(`/api/refs/${id}/restore`, { method: "POST" }); toast(t("Geri yüklendi ✓")); loadRefs(); loadCollections(); }
 async function fetchOaPdf(id) {
   toast(t("Açık-erişim PDF aranıyor…"), 8000);
@@ -1670,7 +1703,18 @@ async function resendVerification() {
   if (b) { b.disabled = false; b.textContent = t("Tekrar gönder"); }
 }
 
+// ---------------------------------------------------------- tema (karanlık mod #7)
+function applyTheme(mode) {
+  const dark = mode === "dark";
+  document.body.classList.toggle("dark", dark);
+  try { localStorage.setItem("refly_theme", mode); } catch (e) { }
+  const b = $("#themeBtn"); if (b) b.textContent = dark ? "☀️" : "🌙";
+}
+function toggleTheme() { applyTheme(document.body.classList.contains("dark") ? "light" : "dark"); }
+function _savedTheme() { try { return localStorage.getItem("refly_theme"); } catch (e) { return null; } }
+
 // ---------------------------------------------------------- başlat
 applyStatic();
+applyTheme(_savedTheme() || "light");
 const _ls = $("#langSel"); if (_ls) _ls.value = reflyLang();
 loadCollections(); loadRefs(); loadStyles(); checkAccount();

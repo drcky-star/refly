@@ -218,3 +218,27 @@ input:focus,select:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0
   .ms-grid textarea{min-height:150px}
   .modal{padding:18px}
 }
+
+/* ============ Karanlık mod (#7) — göz-dostu gece teması ============ */
+body.dark{
+  --bg:#0d1526; --panel:#15213a; --ink:#e8edf8; --muted:#95a3ba;
+  --line:#27334e; --accent:#1d2a49;
+  --shadow:0 1px 2px rgba(0,0,0,.35),0 8px 30px rgba(0,0,0,.4);
+  --shadow-lg:0 14px 44px rgba(0,0,0,.55);
+}
+body.dark button{background:#1b2740;color:var(--ink);border-color:var(--line)}
+body.dark button:hover{background:#263453;border-color:#3a496a}
+body.dark select,body.dark input,body.dark textarea{background:#101b31;color:var(--ink);border-color:var(--line)}
+body.dark .dropdown,body.dark .export-group,body.dark .ref-row,body.dark .stat-card,
+body.dark .panel,body.dark .modal,body.dark .skel-row,body.dark .cand{background:var(--panel);border-color:var(--line)}
+body.dark .format-bar{background:rgba(255,255,255,.04)}
+body.dark .ms-preview,body.dark .ac-text,body.dark .ac-unmatched,body.dark .verify-quote,
+body.dark .cite,body.dark .progress{background:#101b31;border-color:var(--line)}
+body.dark .badge{background:#263453;color:#c3cee2}
+body.dark .ref-row.flagged{background:#2a1a22;border-color:#5b2733}
+body.dark .cmp-table th{background:#101b31}
+body.dark .cmp-table th,body.dark .cmp-table td{border-color:var(--line)}
+body.dark .skel{background:linear-gradient(90deg,#1a2740,#223154,#1a2740)}
+.theme-btn{background:rgba(255,255,255,.06);color:#e2e8f5;border:1px solid rgba(255,255,255,.1);
+  border-radius:9px;padding:6px 10px;font-size:15px;line-height:1}
+.theme-btn:hover{background:rgba(255,255,255,.12)}

@@ -12,13 +12,16 @@
   <!-- Kenar çubuğu -->
   <aside class="sidebar" id="sidebar">
     <div class="brand"><img src="{{ url_for('static', filename='refly-icon-128.png') }}" class="logo-img" alt="Refly"> Refly</div>
-    <select id="langSel" class="lang-sel" onchange="setLang(this.value)" title="Language / Dil">
-      <option value="en">🇬🇧 English</option>
-      <option value="tr">🇹🇷 Türkçe</option>
-      <option value="ar">🇸🇦 العربية</option>
-      <option value="fr">🇫🇷 Français</option>
-      <option value="de">🇩🇪 Deutsch</option>
-    </select>
+    <div style="display:flex;gap:8px;align-items:center">
+      <select id="langSel" class="lang-sel" style="flex:1" onchange="setLang(this.value)" title="Language / Dil">
+        <option value="en">🇬🇧 English</option>
+        <option value="tr">🇹🇷 Türkçe</option>
+        <option value="ar">🇸🇦 العربية</option>
+        <option value="fr">🇫🇷 Français</option>
+        <option value="de">🇩🇪 Deutsch</option>
+      </select>
+      <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="Tema / Theme">🌙</button>
+    </div>
     <button class="new-coll" onclick="newCollection()" data-i18n="+ Yeni koleksiyon">+ New collection</button>
     <nav id="collections"></nav>
     <div id="tagBox" class="tagbox"></div>
@@ -27,6 +30,7 @@
       <button class="dupes" onclick="enrichAll()" data-i18n="🩹 Kütüphaneyi tamamla">🩹 Complete library</button>
       <button class="dupes" onclick="autotagAll()" data-i18n="🏷 Otomatik etiketle">🏷 Auto-tag</button>
       <button class="dupes" onclick="openSynthesize()" data-i18n="🧪 AI derleme">🧪 AI synthesis</button>
+      <button class="dupes" onclick="openPico()" data-i18n="🧭 PICO klinik soru">🧭 PICO question</button>
       <button class="dupes" onclick="openEvidence()" data-i18n="⚖️ Kanıt kontrolü">⚖️ Evidence check</button>
       <button class="dupes" onclick="openCompare()" data-i18n="📊 Karşılaştır">📊 Compare selected</button>
       <button class="dupes" onclick="openSemanticSearch()" data-i18n="🧠 Akıllı arama">🧠 Smart search</button>

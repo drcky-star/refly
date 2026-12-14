@@ -11,7 +11,7 @@ from .core import (db, pubmed, crossref, references as ref, csl, docx_export,
                    integrity, pdf_import, manuscript, autocite, enrich, icite, tagger,
                    backup, quota, mailer, sources, audit, synthesis, library_qa, metrics,
                    alerts, billing, rephrase, disclosure, semantic_scholar as sources_ss,
-                   evidence, compare, discover, deepsearch, citecheck)
+                   evidence, compare, discover, deepsearch, citecheck, pico)
 
 bp = Blueprint("refly", __name__)
 
@@ -1057,6 +1057,25 @@ def api_coi_statement():
     else:
         stmt = disclosure.build_coi(funding, conflicts)
     return jsonify({"statement": stmt})
+
+
+@bp.post("/api/pico-query")
+def api_pico_query():
+    """PICO alanlarını tek bir arama sorgusuna çevirir. Giriş şart; IP 60/saat."""
+    from .auth import _rate_limited, _client_ip
+    if _rate_limited(f"pico:{_client_ip()}", 60, 3600):
+        return jsonify({"error": "Çok fazla istek — biraz bekleyin."}), 429
+    d = request.json or {}
+    p = (d.get("p") or "")[:400]; i = (d.get("i") or "")[:400]
+    c = (d.get("c") or "")[:400]; o = (d.get("o") or "")[:400]
+    if not any(x.strip() for x in (p, i, c, o)):
+        return jsonify({"error": "En az bir PICO alanı doldur"}), 400
+    if Config.ANTHROPIC_API_KEY:
+        res = pico.Pico(Config.ANTHROPIC_API_KEY, Config.MODEL).build_query(p, i, c, o)
+    else:
+        q = " AND ".join(f"({x.strip()})" for x in (p, i, c, o) if x.strip())
+        res = {"query": q, "rationale": ""}
+    return jsonify(res)
 
 
 @bp.post("/api/cite-check")
