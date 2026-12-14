@@ -485,7 +485,6 @@ const I18N = {
     "Önerilen: {0} ✓": "Suggested: {0} ✓",
     "Etiket önerilemedi": "Could not suggest tags",
     // otomatik referanslama
-    "✨ Otomatik referansla başlık": "✨ Auto-cite",
     "ChatGPT'yle yazdığın (referanssız ya da <b>sahte referanslı</b>) metni yapıştır ya da Word/PDF olarak yükle. Refly her iddiayı okur, PubMed'de <b>gerçek</b> kaynağı bulur, özetini doğrular ve atıfları yerleştirir.":
       "Paste text written with ChatGPT (with no citations or <b>fake citations</b>), or upload it as Word/PDF. Refly reads each claim, finds the <b>real</b> source in PubMed, verifies its abstract and inserts the citations.",
     "Metnini buraya yapıştır…": "Paste your text here…",
@@ -514,7 +513,6 @@ const I18N = {
     "Metin kopyalandı ✓": "Text copied ✓",
     "güven %{0}": "confidence {0}%",
     // geri çekilme
-    "PubMed taranıyor… int": "Scanning PubMed…",
     "{0} kaynak tarandı — sorun yok 🎉": "{0} sources scanned — all clear 🎉",
     "⚠ {0} sorunlu kaynak işaretlendi ({1} tarandı)": "⚠ {0} problematic sources flagged ({1} scanned)",
     // panel
