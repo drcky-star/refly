@@ -11,7 +11,7 @@ from .core import (db, pubmed, crossref, references as ref, csl, docx_export,
                    integrity, pdf_import, manuscript, autocite, enrich, icite, tagger,
                    backup, quota, mailer, sources, audit, synthesis, library_qa, metrics,
                    alerts, billing, rephrase, disclosure, semantic_scholar as sources_ss,
-                   evidence, compare, discover, deepsearch)
+                   evidence, compare, discover, deepsearch, citecheck)
 
 bp = Blueprint("refly", __name__)
 
@@ -1040,6 +1040,38 @@ def api_ai_disclosure():
     else:
         stmt = disclosure.build_statement(uses)
     return jsonify({"statement": stmt})
+
+
+@bp.post("/api/coi-statement")
+def api_coi_statement():
+    """Çıkar çatışması + fon beyanı üretir (yalnız kullanıcının verdiğine dayanır). Giriş şart."""
+    from .auth import _rate_limited, _client_ip
+    if _rate_limited(f"coi:{_client_ip()}", 60, 3600):
+        return jsonify({"error": "Çok fazla istek — biraz bekleyin."}), 429
+    d = request.json or {}
+    funding = (d.get("funding") or "").strip()[:1000]
+    conflicts = (d.get("conflicts") or "").strip()[:1500]
+    journal = (d.get("journal") or "").strip()[:120]
+    if Config.ANTHROPIC_API_KEY:
+        stmt = disclosure.Disclosure(Config.ANTHROPIC_API_KEY, Config.MODEL).coi_statement(funding, conflicts, journal)
+    else:
+        stmt = disclosure.build_coi(funding, conflicts)
+    return jsonify({"statement": stmt})
+
+
+@bp.post("/api/cite-check")
+def api_cite_check():
+    """Makale atıf tutarlılık denetimi (metin-içi atıf vs kaynakça). Giriş şart; IP 20/saat."""
+    if not Config.ANTHROPIC_API_KEY:
+        return jsonify({"error": "ANTHROPIC_API_KEY gerekli"}), 400
+    from .auth import _rate_limited, _client_ip
+    if _rate_limited(f"citechk:{_client_ip()}", 20, 3600):
+        return jsonify({"error": "Çok fazla istek — biraz bekleyin."}), 429
+    text = ((request.json or {}).get("text") or "").strip()
+    if len(text) < 40:
+        return jsonify({"error": "Metin çok kısa (makale metni + kaynakça yapıştır)"}), 400
+    res = citecheck.CiteChecker(Config.ANTHROPIC_API_KEY, Config.MODEL).run(text)
+    return jsonify(res)
 
 
 @bp.post("/api/evidence")

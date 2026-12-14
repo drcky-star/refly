@@ -318,6 +318,58 @@ async function reindexPdfs() {
     runFulltextSearch();
   } catch (e) { toast(e.message); }
 }
+// ---------------------------------------------------------- atıf tutarlılık denetimi
+function ccType(x) { return { orphan: "Yetim atıf (kaynakçada yok)", uncited: "Atıfsız kaynak (metinde yok)", numbering: "Numaralama sorunu", duplicate: "Yinelenen kaynak", other: "Diğer" }[x] || x; }
+function openCiteCheck() {
+  showModal(`<h2>${t("✅ Atıf tutarlılığı")}</h2>
+    <p style="color:#6b7785;font-size:13px">${t("Makale metnini + kaynakçayı yapıştır; metindeki atıflar kaynakçayla eşleşiyor mu, eksik/yetim atıf, numara boşluğu kontrol edilir.")}</p>
+    <div class="field"><textarea id="ccText" placeholder="${t("Makale metni + kaynakça (sonundaki numaralı liste)…")}" style="min-height:200px"></textarea></div>
+    <div style="display:flex;gap:10px"><span style="flex:1"></span>
+      <button onclick="closeModal()">${t("Kapat")}</button>
+      <button class="primary magic" onclick="runCiteCheck()">${t("Denetle")}</button></div>
+    <div id="ccBody"></div>`, true);
+}
+async function runCiteCheck() {
+  const text = $("#ccText").value.trim(); if (text.length < 40) return toast(t("Metin + kaynakça yapıştır"));
+  $("#ccBody").innerHTML = `<div class="ac-prog-label" style="margin-top:12px"><span class="spin"></span> ${t("Denetleniyor…")}</div>`;
+  try {
+    const r = await api("/api/cite-check", { method: "POST", body: JSON.stringify({ text }) });
+    let html = `<p style="font-size:12.5px;color:#6b7785;margin-top:10px">${t("Stil")}: <b>${esc(r.style || "—")}</b>`;
+    if (r.in_text_count != null) html += ` · ${t("Metin-içi atıf")}: <b>${r.in_text_count}</b>`;
+    if (r.reference_count != null) html += ` · ${t("Kaynakça girdisi")}: <b>${r.reference_count}</b>`;
+    html += `</p>`;
+    if (r.no_reference_list) html += `<p style="color:#b45309">${t("⚠ Kaynakça listesi bulunamadı.")}</p>`;
+    if (r.ok) html += `<p style="color:#15803d;font-weight:600;margin-top:8px">${t("✓ Tutarsızlık bulunamadı.")}</p>`;
+    else {
+      const icon = { orphan: "🔗", uncited: "📄", numbering: "🔢", duplicate: "♻️", other: "•" };
+      html += (r.issues || []).map(i => `<div class="cand" style="display:block"><b>${icon[i.type] || "•"} ${esc(t(ccType(i.type)))}</b><div style="font-size:13px;margin-top:2px">${esc(i.detail)}</div></div>`).join("");
+    }
+    $("#ccBody").innerHTML = html;
+  } catch (e) { $("#ccBody").innerHTML = `<p style="color:#c0392b;margin-top:12px">${esc(e.message)}</p>`; }
+}
+// ---------------------------------------------------------- çıkar çatışması & fon beyanı
+function openCoi() {
+  showModal(`<h2>${t("📄 Çıkar çatışması & fon beyanı")}</h2>
+    <p style="color:#6b7785;font-size:13px">${t("Fon kaynağını ve varsa çıkar çatışmasını gir; Refly yayına hazır beyanı üretir. Yoksa standart 'yok' ifadesi yazılır.")}</p>
+    <div class="field"><label>${t("Fon / destek (yoksa boş bırak)")}</label><textarea id="coiFund" placeholder="${t("ör. Bu çalışma X Vakfı (hibe no 123) tarafından desteklenmiştir.")}" style="min-height:58px"></textarea></div>
+    <div class="field"><label>${t("Çıkar çatışması (yoksa boş bırak)")}</label><textarea id="coiConf" placeholder="${t("ör. Yazar A, Y şirketinden danışmanlık ücreti almıştır.")}" style="min-height:58px"></textarea></div>
+    <div id="coiOut" class="ac-text hidden" style="white-space:pre-wrap;margin-top:4px"></div>
+    <div class="modal-actions">
+      <button onclick="closeModal()">${t("Kapat")}</button>
+      <button id="coiCopyBtn" class="hidden" onclick="copyStr($('#coiOut').textContent)">${t("📋 Kopyala")}</button>
+      <button id="coiGenBtn" class="primary" onclick="genCoi()">${t("Beyanı üret")}</button></div>`, true);
+}
+async function genCoi() {
+  const funding = $("#coiFund").value.trim(), conflicts = $("#coiConf").value.trim();
+  const btn = $("#coiGenBtn"), lbl = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "…"; }
+  try {
+    const d = await api("/api/coi-statement", { method: "POST", body: JSON.stringify({ funding, conflicts }) });
+    const out = $("#coiOut"); out.textContent = d.statement || ""; out.classList.remove("hidden");
+    $("#coiCopyBtn").classList.remove("hidden");
+  } catch (e) { toast(e.message); }
+  if (btn) { btn.disabled = false; btn.textContent = lbl; }
+}
 async function restoreRef(id) { await api(`/api/refs/${id}/restore`, { method: "POST" }); toast(t("Geri yüklendi ✓")); loadRefs(); loadCollections(); }
 async function fetchOaPdf(id) {
   toast(t("Açık-erişim PDF aranıyor…"), 8000);

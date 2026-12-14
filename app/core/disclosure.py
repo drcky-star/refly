@@ -40,6 +40,16 @@ def build_statement(uses: list[str], tool: str = _TOOL) -> str:
     )
 
 
+def build_coi(funding: str, conflicts: str) -> str:
+    """Şablon tabanlı Çıkar Çatışması + Fon beyanı (Claude gerektirmez)."""
+    funding = (funding or "").strip()
+    conflicts = (conflicts or "").strip()
+    coi = conflicts or "The authors declare that they have no competing interests."
+    fund = funding or ("This research did not receive any specific grant from funding agencies "
+                       "in the public, commercial, or not-for-profit sectors.")
+    return (f"Declaration of Competing Interest\n{coi}\n\nFunding\n{fund}")
+
+
 class Disclosure:
     """Claude ile dergi politikasına göre cilalanmış beyan (opsiyonel; hata olursa şablona düşer)."""
 
@@ -47,6 +57,34 @@ class Disclosure:
         import anthropic
         self.client = anthropic.Anthropic(api_key=api_key)
         self.model = model
+
+    def coi_statement(self, funding: str, conflicts: str, journal: str = "") -> str:
+        base = build_coi(funding, conflicts)
+        system = (
+            "You are an academic editor. Rewrite the provided Competing-Interest and Funding statements "
+            "so they are concise, formal and ready to paste, in English. Base them ONLY on what the "
+            "author provided — do NOT invent funders, grant numbers or conflicts. If the author states "
+            "none, keep the standard 'no competing interests' / 'no specific grant' wording. Keep clear "
+            "section labels. Return ONLY the statement."
+        )
+        ctx = f"Statements to refine:\n{base}"
+        if journal:
+            ctx += f"\n\nTailor wording to the policy of: {journal}."
+        schema = {"type": "object", "properties": {"statement": {"type": "string"}}, "required": ["statement"]}
+        try:
+            msg = self.client.messages.create(
+                model=self.model, max_tokens=600, system=system,
+                messages=[{"role": "user", "content": ctx}],
+                tools=[{"name": "return_statement", "description": "Return the statement.",
+                        "input_schema": schema}],
+                tool_choice={"type": "tool", "name": "return_statement"},
+            )
+            for b in msg.content:
+                if b.type == "tool_use":
+                    return (b.input.get("statement") or "").strip() or base
+        except Exception:
+            pass
+        return base
 
     def run(self, uses: list[str], journal: str = "", placement: str = "", tool: str = _TOOL) -> str:
         base = build_statement(uses, tool)
